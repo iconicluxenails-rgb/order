@@ -104,10 +104,8 @@
   .panel { margin-top: 18px; }
   .secure { margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
   .secure b { color: var(--text); }
-  .codebox { margin-top: 18px; padding: 16px; border: 1px solid var(--line-2); border-radius: 14px; }
-  .codebox p { margin: 0 0 4px; font-size: 14px; color: var(--text-2); }
-  .codebox input { font-size: 22px; letter-spacing: 6px; max-width: 220px; }
-  .codebox .linkbtn { margin-right: 18px; }
+  .welcome .tiny { margin: 6px 0 0; }
+  .linknote { margin: 0 0 14px; color: var(--text-2); }
   .welcome { margin: 0 0 18px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: 14px; }
   .welcome p { margin: 0; font-size: 18px; }
   .welcome .linkbtn { margin-top: 6px; }
@@ -208,6 +206,14 @@
     <h1>Let's start <em>your set</em></h1>
     <p class="lede">A few details so we can design around you. It takes about three minutes.</p>
 
+    <div class="welcome" id="knownCard" hidden>
+      <p>Welcome back<span id="knownComma">, </span><b id="knownName"></b></p>
+      <p class="tiny">This phone remembers you, so there's nothing to fill in. We only ever show your first name and saved sizes here.</p>
+      <button type="button" class="linkbtn" id="forgetMe">Not you? Forget me on this phone</button>
+    </div>
+    <p class="tiny linknote" id="linkNote" hidden>That personal link has expired. Ask us for a new one, or carry on below.</p>
+
+    <div id="aboutForm">
     <div class="choices" role="group" aria-label="Have you ordered before?">
       <button type="button" class="choice" data-client="new" aria-pressed="false"><b>I'm new here</b><span>First set with us</span></button>
       <button type="button" class="choice" data-client="returning" aria-pressed="false"><b>I've ordered before</b><span>Welcome back</span></button>
@@ -222,7 +228,7 @@
     </div>
     <div data-only="returning" hidden>
       <h2>Find your details</h2>
-      <p class="tiny" id="returnHint" style="margin-top:6px">Enter your email. To keep your details safe, we'll email you a one-time code to confirm it's you before we show your saved sizes. If we don't have your email yet, add your mobile or Instagram too so we can match you.</p>
+      <p class="tiny" id="returnHint" style="margin-top:6px">Enter the email you used with us, plus your mobile or Instagram if you have them, and we'll match you to your saved sizes. To keep your details private we don't show them here. Tip: open the personal link we send you on WhatsApp and this form will remember you.</p>
     </div>
 
     <div id="altBlock">
@@ -237,23 +243,13 @@
     <div id="emailBlock">
     <label class="f" for="email">Email <small id="emailHint">(required)</small></label>
     <input type="email" id="email" autocomplete="email" inputmode="email" required>
-    <p class="secure" id="emailWhy"><b>Why we need your email:</b> it keeps your details secure with two-factor authentication. When you order again, we'll email you a one-time code so only you can see and use your saved details and nail sizes. We'll also send your request confirmation here.</p>
-
-    <div class="codebox" id="codePanel" hidden>
-      <p id="otpMsg">Check your email for a 6-digit code.</p>
-      <label class="f" for="otp">One-time code</label>
-      <input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
-      <div>
-        <button type="button" class="linkbtn" id="resendCode">Send a new code</button>
-        <button type="button" class="linkbtn" id="skipCode">Continue without a code</button>
-      </div>
-      <p class="tiny" style="margin-top:10px">Without a code we won't show your saved details here. You can still send your request and we'll confirm your sizes with you.</p>
-    </div>
+    <p class="secure" id="emailWhy"><b>Why we ask:</b> we'll send your request confirmation here. Your contact details are never shown on this form.</p>
     </div>
     <div class="hp" aria-hidden="true"><label>Website <input type="text" id="website" tabindex="-1" autocomplete="off"></label></div>
 
     <label class="check" data-only="new"><input type="checkbox" id="consentStore"><span>I'm happy for <span class="bn">Iconic Luxe Nails</span> to keep my contact details and nail sizes on file for my orders.</span></label>
     <label class="check"><input type="checkbox" id="consentMarketing"><span>Send me new drops and offers now and then. <small class="tiny">(optional, unsubscribe any time)</small></span></label>
+    </div>
   </section>
 
   <!-- STEP 2: sizes -->
@@ -365,6 +361,7 @@
     <div class="ref" id="refPill"></div>
     <div class="timeline" id="timeline"></div>
     <p class="tiny" id="emailNote" style="margin-top:8px"></p>
+    <p class="tiny" id="rememberNote" style="margin-top:8px" hidden>This phone will remember you next time, so you won't need to fill in your details again. Not your phone? <button type="button" class="linkbtn" id="forgetDone">Forget me</button></p>
     <p class="err" id="photoWarn"></p>
   </section>
 
@@ -440,7 +437,7 @@
     [].forEach.call(document.querySelectorAll('.bn'), function (el) { el.textContent = BUSINESS.name; });
     $('maxPhotos').textContent = BUSINESS.maxPhotos;
     $('neededBy').min = new Date().toISOString().slice(0, 10);
-    setupStep1(); setupVerify(); setupStep2(); setupStep3(); setupStep4(); setupVideos(); setupGuide(); setupDiscount();
+    setupStep1(); setupRemember(); setupStep2(); setupStep3(); setupStep4(); setupVideos(); setupGuide(); setupDiscount();
     go(1);
   }
 
@@ -450,8 +447,7 @@
       b.addEventListener('click', function () {
         state.clientType = b.dataset.client;
         press('[data-client]', b);
-        resetVerify();
-        // Returning clients start with their email (it's what we send the code to); new clients end with it.
+        // Returning clients start with their email (it's how we match them); new clients end with it.
         var eb = $('emailBlock'), ab = $('altBlock');
         if (state.clientType === 'returning') ab.parentNode.insertBefore(eb, ab); else eb.parentNode.insertBefore(ab, eb);
         [].forEach.call(document.querySelectorAll('[data-only]'), function (el) { el.hidden = el.dataset.only !== state.clientType; });
@@ -514,14 +510,13 @@
     if (v && v.found) { var ob = document.querySelector('[data-size=onfile]'); press('#sizeChoices .choice', ob); setSizeMethod('onfile'); }
   }
 
-  /* ---------- returning clients: two-factor email code ---------- */
-  // Nothing about a client is shown until they enter the code we email to the address on their record.
-  function emailNow() { return $('email').value.trim().toLowerCase(); }
-  function verifiedNow() { return state.verified && state.verified.email === emailNow() && state.clientType === 'returning' ? state.verified : null; }
-  function resetVerify() {
-    state.verified = null; state.codeFor = ''; state.codeSkipped = '';
-    $('codePanel').hidden = true; $('otp').value = '';
-  }
+  /* ---------- returning clients: remembered phone / personal reorder link ---------- */
+  // A private key reaches a client's phone after their first request, or from the personal link
+  // staff send them (…/order/?me=KEY). With it the form shows ONLY their first name and saved sizes.
+  var KEY_STORE = 'iln_client_key';
+  function storedKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+  function saveKey(k) { try { if (k) localStorage.setItem(KEY_STORE, k); else localStorage.removeItem(KEY_STORE); } catch (e) {} }
+  function verifiedNow() { return state.known || null; }
   function onfileRows(o) {
     if (!o || !o.found) return [];
     var rows = [['Kit', esc(o.label)]];
@@ -533,53 +528,45 @@
     });
     return rows;
   }
-  function busy(on) { $('next').disabled = on; $('next').textContent = on ? 'One moment…' : 'Continue'; }
-  function sendCode() {
-    busy(true);
-    return run('sendCode', { email: emailNow() }).then(function (r) {
-      busy(false);
-      if (!r || !r.ok) { showErr((r && r.error) || "We couldn't send a code just now. You can continue without it."); $('codePanel').hidden = false; return; }
-      state.codeFor = emailNow();
-      $('codePanel').hidden = false;
-      $('otpMsg').textContent = "If " + emailNow() + " is on file, we've emailed it a 6-digit code (two-factor authentication). It works for 10 minutes. Check your junk folder if you can't see it.";
-      $('otp').focus();
-    }).catch(function () { busy(false); $('codePanel').hidden = false; showErr("We couldn't send a code just now. You can continue without it."); });
+  function setupRemember() {
+    $('forgetMe').addEventListener('click', forget);
+    $('notYou').addEventListener('click', forget);
+    $('forgetDone').addEventListener('click', function () { saveKey(''); $('rememberNote').textContent = 'Done. This phone has forgotten you.'; });
+    var fromLink = '';
+    try {
+      var q = new URLSearchParams(location.search);
+      fromLink = (q.get('me') || '').replace(/[^A-Za-z0-9-]/g, '');
+      if (q.has('me')) { q.delete('me'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+    } catch (e) {}
+    var key = fromLink || storedKey();
+    if (!key) return;
+    run('whoAmI', { key: key }).then(function (r) {
+      if (r && r.ok) { saveKey(key); state.known = Object.assign({ key: key }, r); applyKnown(); return; }
+      if (key === storedKey()) saveKey('');
+      if (fromLink) $('linkNote').hidden = false;
+    }).catch(function () {});
   }
-  function checkOtp() {
-    var code = $('otp').value.replace(/\D/g, '');
-    if (code.length !== 6) { mark('otp', true); showErr('Enter the 6-digit code from your email, or choose "Continue without a code".'); return; }
-    mark('otp', false); busy(true);
-    run('verifyCode', { email: emailNow(), code: code }).then(function (r) {
-      busy(false);
-      if (!r || !r.ok) { mark('otp', true); showErr((r && r.error) || "That code isn't right."); return; }
-      state.verified = Object.assign({ email: emailNow() }, r);
-      buildSizeChoices();
-      go(2);
-    }).catch(function () { busy(false); showErr("We couldn't check that code just now. You can continue without it."); });
+  function applyKnown() {
+    var k = state.known;
+    if (k && state.step !== 1) return;   // never swap the form under someone already part-way through
+    if (k) state.clientType = 'returning';
+    $('aboutForm').hidden = !!k;
+    $('knownCard').hidden = !k;
+    $('knownName').textContent = k ? k.firstName : '';
+    $('knownComma').hidden = !(k && k.firstName);
+    $('linkNote').hidden = true;
+    buildSizeChoices();
   }
-  function setupVerify() {
-    $('email').addEventListener('input', function () {
-      if (state.verified && state.verified.email !== emailNow()) { state.verified = null; buildSizeChoices(); }
-      if (state.codeFor && state.codeFor !== emailNow()) { state.codeFor = ''; $('codePanel').hidden = true; $('otp').value = ''; }
-    });
-    $('otp').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); checkOtp(); } });
-    $('resendCode').addEventListener('click', function () { showErr(''); $('otp').value = ''; sendCode(); });
-    $('skipCode').addEventListener('click', function () { state.codeSkipped = emailNow(); showErr(''); buildSizeChoices(); go(2); });
-    $('notYou').addEventListener('click', function () {
-      ['email', 'phone', 'instagram'].forEach(function (id) { $(id).value = ''; });
-      resetVerify();
-      buildSizeChoices();
-      go(1);
-      $('returnHint').textContent = 'No problem. Enter your own email and we\'ll send you a one-time code to confirm it\'s you.';
-      $('email').focus();
-    });
-  }
-  // Called when a returning client presses Continue on step 1. Returns true to move on.
-  function returningGate() {
-    if (verifiedNow() || state.codeSkipped === emailNow()) return true;
-    if (state.codeFor === emailNow() && !$('codePanel').hidden) { checkOtp(); return false; }
-    sendCode();
-    return false;
+  // "Not you?": this phone forgets the client and the form starts fresh.
+  function forget() {
+    saveKey('');
+    state.known = null; state.clientType = ''; state.sizeMethod = '';
+    press('[data-client]', null);
+    ['email', 'phone', 'instagram', 'name'].forEach(function (id) { $(id).value = ''; });
+    [].forEach.call(document.querySelectorAll('[data-only]'), function (el) { el.hidden = true; });
+    $('aboutForm').hidden = false; $('knownCard').hidden = true;
+    buildSizeChoices();
+    go(1);
   }
 
   function setSizeMethod(m) {
@@ -769,10 +756,11 @@
   function validStep(n) {
     showErr('');
     if (n === 1) {
+      if (state.known) return true;
       if (!state.clientType) return showErr('Let us know if you’re new or returning.'), false;
       if (state.clientType === 'returning') {
         var pd = $('phone').value.replace(/[^\d]/g, ''), e2 = $('email').value.trim(), i2 = $('instagram').value.trim().replace(/^@+/, '');
-        if (!mark('email', !e2)) return showErr('Please enter your email. We use it to send you a one-time code (two-factor authentication).'), false;
+        if (!mark('email', !e2)) return showErr('Please enter the email you used with us.'), false;
         if (!mark('email', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e2))) return showErr('Please check your email address.'), false;
         if (!mark('phone', pd && pd.length < 7)) return showErr('Please check your mobile number.'), false;
         if (!mark('instagram', i2 && !/^[A-Za-z0-9._]{1,30}$/.test(i2.replace(/^.*instagram\.com\//i, '').replace(/[/?].*$/, '')))) return showErr('Please check your Instagram handle.'), false;
@@ -785,7 +773,7 @@
       var em = $('email').value.trim(), ig = $('instagram').value.trim().replace(/^@+/, '');
       if (!mark('phone', (need === 'phone' && phoneDigits.length < 7) || (phoneDigits && phoneDigits.length < 7))) return showErr('Please add your mobile number so we can reach you on ' + (need === 'phone' ? state.contact : 'it') + '.'), false;
       if (!mark('instagram', (need === 'instagram' && !ig) || (ig && !/^[A-Za-z0-9._]{1,30}$/.test(ig.replace(/^.*instagram\.com\//i, '').replace(/[/?].*$/, ''))))) return showErr('Please check your Instagram handle.'), false;
-      if (!mark('email', !em)) return showErr('Please add your email. We use it for two-factor authentication: a one-time code so only you can use your saved details.'), false;
+      if (!mark('email', !em)) return showErr('Please add your email so we can send your request confirmation.'), false;
       if (!mark('email', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))) return showErr('Please check your email address.'), false;
       if (!$('consentStore').checked) return showErr('Please tick the box so we can keep your sizes on file.'), false;
     }
@@ -825,7 +813,6 @@
   }
   $('next').addEventListener('click', function () {
     if (!validStep(state.step)) return;
-    if (state.step === 1 && state.clientType === 'returning' && !returningGate()) return;
     if (state.step < steps.length) go(state.step + 1); else send();
   });
   $('back').addEventListener('click', function () { if (state.step > 1) go(state.step - 1); });
@@ -894,18 +881,28 @@
   }
 
   function payload() {
-    var p = {
+    if (state.known) {
+      // Remembered client: their record already has their details. Nothing personal is sent or shown.
+      return sizingPayload({
+        clientType: 'returning', key: state.known.key, name: '', email: '', phone: '', countryCode: '', instagram: '',
+        preferredContact: '', consentStore: false, consentMarketing: false, website: $('website').value,
+        style: state.style, length: state.length, comments: $('comments').value, neededBy: $('neededBy').value,
+        discountCode: normCode($('discountCode').value), sizing: { method: state.sizeMethod },
+      });
+    }
+    return sizingPayload({
       clientType: state.clientType,
       name: state.clientType === 'returning' ? '' : $('name').value, email: $('email').value, phone: $('phone').value, countryCode: $('countryCode').value,
       instagram: $('instagram').value, preferredContact: state.clientType === 'returning' ? '' : state.contact,
       consentStore: state.clientType === 'returning' ? false : $('consentStore').checked,
       website: $('website').value,
       consentMarketing: $('consentMarketing').checked,
-      verifyToken: verifiedNow() ? verifiedNow().token : '',
       style: state.style, length: state.length, comments: $('comments').value, neededBy: $('neededBy').value,
       discountCode: normCode($('discountCode').value),
       sizing: { method: state.sizeMethod },
-    };
+    });
+  }
+  function sizingPayload(p) {
     if (state.sizeMethod === 'kit') {
       p.sizing.kitCode = $('kitCode').value; p.sizing.sizes = {};
       KEYS.forEach(function (k) { p.sizing.sizes[k] = $('kit' + k).value; });
@@ -956,10 +953,13 @@
       $('sending').hidden = true; $('done').hidden = false;
       renderTimeline();
       $('refPill').textContent = 'REF ' + res.ref;
-      var first = state.clientType === 'returning' ? (verifiedNow() ? verifiedNow().firstName : '') : $('name').value.trim().split(' ')[0];
+      var first = state.known ? state.known.firstName : state.clientType === 'returning' ? '' : $('name').value.trim().split(' ')[0];
       $('doneLede').textContent = 'Thank you' + (first ? ', ' + first : '') + '. Your design request is with us.';
       $('emailNote').textContent = "We'll " + reachText() + '. '
-        + ($('email').value.trim() ? 'A copy is on its way to ' + $('email').value.trim() + '.' : 'Take a screenshot of this page to keep your reference handy.');
+        + (state.known ? 'Take a screenshot of this page to keep your reference handy.'
+          : $('email').value.trim() ? 'A copy is on its way to ' + $('email').value.trim() + '.' : 'Take a screenshot of this page to keep your reference handy.');
+      // A new client's phone remembers them for next time (only they typed these details in).
+      if (res.key && !state.known) { saveKey(res.key); $('rememberNote').hidden = false; }
       if (failed) $('photoWarn').textContent = failed + ' photo' + (failed > 1 ? 's' : '') + " didn't upload. Your request is saved, so just send them to us with your reference.";
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }).catch(function (e) {
