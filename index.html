@@ -155,6 +155,8 @@
   .btn.quiet { background: transparent; color: var(--text); }
   .btn:disabled { opacity: .45; cursor: default; }
   .err { color: var(--err); font-size: 14px; margin-top: 16px; min-height: 20px; }
+  .contacthelp { font-size: 14px; margin-top: 6px; }
+  .contacthelp a { margin-right: 14px; }
 
   /* done */
   .done { text-align: center; }
@@ -366,6 +368,7 @@
   </section>
 
   <p class="err" id="err" role="alert"></p>
+  <p class="contacthelp" id="contactHelp" hidden></p>
 </div>
 
 <nav class="nav" id="nav">
@@ -393,7 +396,21 @@
   function normKit(v) { var s = String(v || '').trim().toUpperCase(); return /^\d+$/.test(s) ? String(Number(s)) : s; }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function press(sel, el) { [].forEach.call(document.querySelectorAll(sel), function (b) { b.setAttribute('aria-pressed', String(b === el)); }); }
-  function showErr(msg) { $('err').textContent = msg || ''; }
+  function showErr(msg, contact) {
+    $('err').textContent = msg || '';
+    var box = $('contactHelp');
+    box.textContent = ''; box.hidden = true;
+    if (!msg || !contact || !BUSINESS) return;
+    var links = [];
+    if (BUSINESS.whatsapp) links.push(['Message us on WhatsApp', 'https://wa.me/' + BUSINESS.whatsapp]);
+    if (BUSINESS.instagram) links.push(['Message us on Instagram', 'https://ig.me/m/' + BUSINESS.instagram]);
+    links.forEach(function (l) {
+      var a = document.createElement('a');
+      a.href = l[1]; a.textContent = l[0]; a.target = '_blank'; a.rel = 'noopener';
+      box.appendChild(a);
+    });
+    box.hidden = !links.length;
+  }
   function mark(id, bad) { $(id).classList.toggle('invalid', !!bad); return !bad; }
 
   /* ---------- server calls: google.script.run on Google, fetch when hosted elsewhere ---------- */
@@ -517,6 +534,18 @@
   function storedKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
   function saveKey(k) { try { if (k) localStorage.setItem(KEY_STORE, k); else localStorage.removeItem(KEY_STORE); } catch (e) {} }
   function verifiedNow() { return state.known || null; }
+  var DEVICE_STORE = 'iln_device';
+  function randomId() {
+    var a = new Uint8Array(16);
+    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
+    return [].map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function deviceId() {
+    var id = '';
+    try { id = localStorage.getItem(DEVICE_STORE) || ''; } catch (e) {}
+    if (!/^[A-Za-z0-9-]{16,64}$/.test(id)) { id = randomId(); try { localStorage.setItem(DEVICE_STORE, id); } catch (e) {} }
+    return id;
+  }
   function onfileRows(o) {
     if (!o || !o.found) return [];
     var rows = [['Kit', esc(o.label)]];
@@ -540,8 +569,9 @@
     } catch (e) {}
     var key = fromLink || storedKey();
     if (!key) return;
-    run('whoAmI', { key: key }).then(function (r) {
+    run('whoAmI', { key: key, device: deviceId() }).then(function (r) {
       if (r && r.ok) { saveKey(key); state.known = Object.assign({ key: key }, r); applyKnown(); return; }
+      if (r && r.busy) return;   // the server is busy or had a problem: keep the key and try again next visit
       if (key === storedKey()) saveKey('');
       if (fromLink) $('linkNote').hidden = false;
     }).catch(function () {});
@@ -676,12 +706,12 @@
     if (!code) { msg.className = 'codemsg kitbad'; msg.textContent = 'Type your code first.'; return; }
     if (state.codeChecked === code) return;
     msg.className = 'codemsg kitok'; msg.textContent = 'Checking…';
-    run('checkCode', code).then(function (r) {
+    run('checkCode', code, deviceId()).then(function (r) {
       if (normCode($('discountCode').value) !== code) return;
       if (r && r.ok) {
         state.codeChecked = code;
         msg.className = 'codemsg kitok';
-        msg.textContent = '✓ ' + r.code + ' · ' + r.label + '. We\'ll take it off your price when we confirm your order.';
+        msg.textContent = r.note ? r.note : '✓ ' + r.code + ' · ' + r.label + '. We\'ll take it off your price when we confirm your order.';
       } else {
         msg.className = 'codemsg kitbad';
         msg.textContent = (r && r.error) || "Sorry, we don't recognise that code.";
@@ -932,9 +962,13 @@
     steps.forEach(function (s) { s.hidden = true; });
     $('sending').hidden = false; $('nav').hidden = true; $('progressWrap').hidden = true; showErr('');
 
-    var res, failed = 0;
-    run('submitRequest', payload()).then(function (r) {
-      if (!r || !r.ok) throw new Error((r && r.error) || 'Something went wrong.');
+    var res, failed = 0, photoMsg = '';
+    var p = payload();
+    p.device = deviceId();
+    state.submissionId = state.submissionId || randomId();   // the same ID if they press Send again after a failure
+    p.submissionId = state.submissionId;
+    run('submitRequest', p).then(function (r) {
+      if (!r || !r.ok) { var e = new Error((r && r.error) || 'Something went wrong.'); e.contact = !!(r && r.contact); throw e; }
       res = r;
       var chain = Promise.resolve();
       state.photos.forEach(function (p, i) {
@@ -942,7 +976,7 @@
           $('sendingMsg').textContent = 'Uploading inspiration photo ' + (i + 1) + ' of ' + state.photos.length + '…';
           return shrink(p.file).then(function (img) {
             return run('uploadPhoto', res.requestId, res.token, p.file.name, img.mime, img.data);
-          }).then(function (u) { if (!u || !u.ok) failed++; }, function () { failed++; });
+          }).then(function (u) { if (!u || !u.ok) { failed++; if (u && u.error && !photoMsg) photoMsg = u.error; } }, function () { failed++; });
         });
       });
       return chain;
@@ -952,6 +986,7 @@
     }).then(function () {
       $('sending').hidden = true; $('done').hidden = false;
       renderTimeline();
+      state.submissionId = '';   // saved: the next request is a new one
       $('refPill').textContent = 'REF ' + res.ref;
       var first = state.known ? state.known.firstName : state.clientType === 'returning' ? '' : $('name').value.trim().split(' ')[0];
       $('doneLede').textContent = 'Thank you' + (first ? ', ' + first : '') + '. Your design request is with us.';
@@ -960,13 +995,14 @@
           : $('email').value.trim() ? 'A copy is on its way to ' + $('email').value.trim() + '.' : 'Take a screenshot of this page to keep your reference handy.');
       // A new client's phone remembers them for next time (only they typed these details in).
       if (res.key && !state.known) { saveKey(res.key); $('rememberNote').hidden = false; }
-      if (failed) $('photoWarn').textContent = failed + ' photo' + (failed > 1 ? 's' : '') + " didn't upload. Your request is saved, so just send them to us with your reference.";
+      if (failed) $('photoWarn').textContent = failed + ' photo' + (failed > 1 ? 's' : '') + " didn't upload" + (photoMsg ? ' (' + photoMsg.replace(/\.$/, '') + ')' : '') + '. Your request is saved, so just send them to us with your reference.';
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }).catch(function (e) {
       $('sending').hidden = true; $('nav').hidden = false; $('progressWrap').hidden = false;
       $('next').disabled = false; $('back').disabled = false;
       go(5);
-      showErr((e && e.message && e.message !== 'Failed to fetch' ? e.message : '') || 'Something went wrong. Check your connection and try again.');
+      var offline = !e || !e.message || e.message === 'Failed to fetch' || e.message === 'Network error' || e.name === 'TypeError' || e.name === 'SyntaxError';
+      showErr(offline ? "We couldn't reach our system. Check your internet connection and press Send again. Your details are still here." : e.message, offline || e.contact);
     });
   }
 
