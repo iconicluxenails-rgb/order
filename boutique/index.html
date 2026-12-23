@@ -8,15 +8,18 @@
 <meta name="referrer" content="no-referrer">
 <title>Boutique sales · Iconic Luxe Nails</title>
 <!--
-  Feature 09 Part A: the boutique sales page (docs/features/09-boutique-sales.md).
+  Feature 09 Part A: the boutique sales page (docs/features/09-boutique-sales.md), with feature 10: the QR code is
+  scanned INSIDE this page (docs/features/10-boutique-in-page-scan.md).
   Lives at iconicluxenails-rgb.github.io/order/boutique/ (folder "boutique" in the GitHub repo iconicluxenails-rgb/order).
-  It only works after scanning the QR code kept at the boutique. The QR opens this page with "#c=<code>" at the end of
-  the address. The part after "#" is never sent to GitHub. The page removes it from the address bar at once, then
-  swaps it with the back end for a ONE-HOUR PASS, which is kept only in this page's memory: reloading, the history,
-  a bookmark or a forwarded link all mean scanning again. The back end checks the pass on every action.
+  Staff tap "Scan the QR"; this page's own camera view reads the boutique code from the printed QR and swaps it with the
+  back end for a ONE-HOUR PASS, kept only in this page's memory: reloading, the history, a bookmark or the home screen
+  all mean scanning again. The back end checks the pass on every action.
+  THE CODE IS NEVER PART OF A WEB ADDRESS, and this page never reads one from the address, not even the right one
+  (a phone's browser history keeps addresses: test 7.7b). It is not stored or shown either.
+  Camera pictures are read on the phone only: never saved, never sent. The QR-reading library (qr 0.7.2, Paul Miller,
+  MIT licence) is our own copy in the folder qr-0.7.2, never loaded from another website.
   An unsaved entry (designs, quantities, payment way: no personal details, and not the payment reference) is kept on
-  the phone so it survives a rescan, and is cleared once saved. Scanning again with this page open in front works too
-  (the "#" changes, and the page starts again keeping what was typed).
+  the phone so it survives a rescan or a reload, and is cleared once saved.
   No discount codes at the boutique (CEO, 20 Dec 2026): there is no code box.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,6 +77,13 @@
   .entry.void { opacity: .6; }
   .cash { font-size: 22px; font-weight: 600; color: var(--pink-text); }
   .timer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .banner .btn { padding: 12px 18px; }
+  .cam { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; background: var(--bg); overflow: auto; padding: 18px 16px; text-align: center; }
+  .cam > div { max-width: 480px; margin: 0 auto; }
+  .view { position: relative; width: 100%; max-width: 60vh; margin: 12px auto 0; border: 2px solid var(--pink); border-radius: var(--r); overflow: hidden; background: var(--field); }
+  .view::before { content: ''; display: block; padding-top: 100%; }   /* a square, also on phones without aspect-ratio */
+  .view video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam .btn { width: 100%; margin-top: 14px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -88,14 +98,16 @@
   <div class="banner" id="rescan" hidden>
     <b>Please scan the QR code at the boutique again.</b>
     <p>Your access has ended (it lasts one hour). What you typed is kept: scan the QR code, then save.</p>
+    <button class="btn primary" type="button" data-scan>Scan the QR</button>
+    <p class="msg" data-scan-msg role="status"></p>
   </div>
 
   <section class="card" id="scan">
     <h1>Please scan the QR code at the boutique</h1>
-    <p>This page only opens from the QR code at the counter. Use your phone's camera to scan it.</p>
+    <p>Tap the button, then point your phone at the printed QR code at the counter.</p>
+    <button class="btn primary" type="button" data-scan>Scan the QR</button>
+    <p class="msg" data-scan-msg role="status"></p>
   </section>
-
-  <section class="card" id="loading" hidden><p id="loadingMsg">Opening…</p></section>
 
   <section class="card" id="who" hidden>
     <h1>Who are you?</h1>
@@ -139,6 +151,15 @@
   </div>
 </div>
 
+<div class="cam" id="cam" role="dialog" aria-modal="true" aria-labelledby="camTitle" hidden>
+  <div>
+    <h1 id="camTitle">Point your phone at the QR code</h1>
+    <div class="view"><video id="video" muted playsinline></video></div>
+    <p class="msg" id="camMsg" role="status"></p>
+    <button class="btn" id="camCancel" type="button">Cancel</button>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -147,7 +168,6 @@
   var DEVICE_STORE = 'iln_device';
   var DRAFT_STORE = 'iln_boutique_draft';
   var REF_STORE = 'iln_boutique_ref';   // sessionStorage: the payment reference, kept only until this tab is closed
-  var CHANNEL = 'iln_boutique_pass';
 
   var PASS = '';            // the one-hour pass: in memory only
   var passEnds = 0;
@@ -216,6 +236,7 @@
   }
   function needRescan() {
     PASS = ''; passEnds = 0;
+    scanSay('');
     show('rescan', true);
     $('timer').hidden = true;
   }
@@ -227,42 +248,135 @@
     render();
   }
 
-  /* A new tab opened by a rescan shares its new pass with this tab (same phone, same browser), so typed work isn't lost. */
-  var channel = null;
-  try { channel = new BroadcastChannel(CHANNEL); } catch (e) {}
-  if (channel) channel.onmessage = function (ev) {
-    var m = ev && ev.data;
-    if (m && typeof m.pass === 'string' && /^[A-Za-z0-9]{32,80}$/.test(m.pass) && typeof m.seconds === 'number') {
-      PASS = m.pass; passEnds = Date.now() + m.seconds * 1000;
-      show('rescan', false);
-      call('loadBoutique', { pass: PASS }).then(function (r) { if (r.ok) { adopt(r); if (!me) showWho(); } }).catch(function () {});
-    }
+  /* ---------- scanning the QR code inside the page (feature 10) ---------- */
+  var CODE_RE = /^[A-Za-z0-9]{24,128}$/;   // the shape of a boutique code (the back end's CODE_RE)
+  var LATER = ' Until it works, write the sale down and enter it later.';
+  var SCAN_MSG = {
+    ALLOW: 'If your phone asks, allow the camera.',
+    LOADING: 'Getting the scanner ready…',
+    AIM: 'Hold the phone steady, with the whole QR code in the square.',
+    HINT: 'Still looking. Move a little closer or further away, avoid shine on the paper, and try more light.',
+    NOTHING: 'No picture? Tap Cancel and try again. If it still fails, open this page in Safari or Chrome.',
+    OLD: 'That is an old boutique QR code, and it no longer works. Scan the new one at the counter.',
+    OTHER: 'That is not the boutique QR code. Scan the Iconic one at the counter.',
+    WRONG: 'That QR code is not the current boutique code. Scan the one at the counter. If that is the one you scanned, please ask Iconic.',
+    CHECKING: 'QR code read. Checking…',
+    LEFT: 'The camera was turned off because you left the page. Tap Scan the QR to try again.',
+    LOST: 'The camera stopped. Tap Scan the QR to try again.',
+    BLOCKED: 'The camera is blocked for this page. iPhone: Settings > Apps > Safari (or Chrome) > Camera > Allow. Android: tap the icon beside the web address > Permissions > Camera > Allow. Then close this page, open it again and tap Scan the QR.' + LATER,
+    IN_USE: 'The camera could not start. Close any other app that is using it, then tap Scan the QR again.' + LATER,
+    NONE: 'No camera was found on this device. Please use a phone.' + LATER,
+    OPEN_IN: 'The camera does not work here. Open this page in Safari or Chrome instead (not inside Viber, Facebook or another app).' + LATER,
+    READER: 'The scanner could not load. Check the signal and tap Scan the QR again. If that does not help, close this page and open it again. If it keeps failing, update the phone or its browser.' + LATER,
+    OFFLINE: 'No connection. Please check the signal and scan the QR code again. If it keeps failing, write the sale down and enter it later.',
   };
+  var cam = { on: false, run: 0, stream: null, timer: null, hint: null, canvas: null, seen: false };   // run changes whenever the camera closes, so late answers are ignored
+  var checking = false;     // a scanned code is being checked by the back end
+  var reader = null;
+  var READER_MS = 15000;    // how long to wait for the QR-reading library once the camera is on
 
-  /* ---------- start ---------- */
-  function start() {
-    loadDraft();
-    var m = /[#&]c=([A-Za-z0-9]{1,200})/.exec(location.hash || '');
-    // Remove the code from the address bar straight away, before anything else (history, bookmarks, forwarding).
-    if (location.hash) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } }
-    if (!m) { show('scan', true); return; }
-    if (/^PASTE-/.test(API_URL)) { show('scan', false); show('loading', true); $('loadingMsg').textContent = 'This page is not set up yet. Please ask Iconic.'; return; }
-    show('scan', false); show('loading', true);
-    call('startPass', { code: m[1] }).then(function (r) {
-      show('loading', false);
-      if (!r || !r.ok) {
-        show('scan', true);
-        if (r && r.error && !r.rescan) $('scan').querySelector('p').textContent = r.error;
-        return;
-      }
+  /* Another app's built-in browser (Facebook, Viber and so on), where the camera often doesn't work. */
+  function insideApp() { return /FBAN|FBAV|FB_IAB|Instagram|Viber|Line\/|; wv\)/i.test(navigator.userAgent || ''); }
+  function scanSay(text, ok) {
+    [].forEach.call(document.querySelectorAll('[data-scan-msg]'), function (m) { m.textContent = text || ''; m.className = 'msg' + (text ? (ok ? ' ok' : ' err') : ''); });
+  }
+  function camSay(text, bad) { $('camMsg').textContent = text; $('camMsg').className = 'msg' + (bad ? ' err' : ''); }
+  function camHint(text, ms) { clearTimeout(cam.hint); cam.hint = setTimeout(function () { camSay(text); }, ms); }
+  function loadReader() {
+    if (!reader) reader = import('./qr-0.7.2/decode.js').then(function (m) { return m.decodeQR; }, function () { reader = null; throw new Error('Reader'); });
+    return reader;
+  }
+  /* The library, or the same 'Reader' error if it takes too long (weak signal). A later tap uses it if it has arrived since. */
+  function readerInTime() {
+    return new Promise(function (ok, no) {
+      var late = setTimeout(function () { no(new Error('Reader')); }, READER_MS);
+      loadReader().then(function (decode) { clearTimeout(late); ok(decode); }, function (e) { clearTimeout(late); no(e); });
+    });
+  }
+  function stopTracks(stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+
+  function openCam() {
+    if (cam.on || checking) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { scanSay(SCAN_MSG.OPEN_IN); return; }
+    var run = ++cam.run;
+    cam.on = true; cam.seen = false;
+    scanSay('');
+    show('cam', true); document.body.style.overflow = 'hidden'; $('camCancel').focus();
+    camSay(SCAN_MSG.ALLOW); camHint(SCAN_MSG.NOTHING, 12000);
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }).then(function (stream) {
+      if (run !== cam.run) { stopTracks(stream); return; }   // cancelled while the phone was asking
+      cam.stream = stream;
+      if (document.visibilityState === 'hidden') { closeCam(SCAN_MSG.LEFT); return; }
+      stream.getVideoTracks()[0].onended = function () { if (run === cam.run) closeCam(SCAN_MSG.LOST); };
+      var v = $('video');
+      v.srcObject = stream;
+      var playing = v.play();
+      if (playing) playing.catch(function () {});   // no picture: the hint says what to do
+      clearTimeout(cam.hint); camSay(SCAN_MSG.LOADING);
+      return readerInTime().then(function (decode) { if (run === cam.run) { camHint(SCAN_MSG.NOTHING, 12000); look(decode, run); } });
+    }).catch(function (e) {
+      if (run !== cam.run) return;
+      var n = (e && e.name) || '';
+      closeCam(e && e.message === 'Reader' ? SCAN_MSG.READER : insideApp() ? SCAN_MSG.OPEN_IN : n === 'NotAllowedError' || n === 'SecurityError' ? SCAN_MSG.BLOCKED
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? SCAN_MSG.NONE : SCAN_MSG.IN_USE);
+    });
+  }
+  /* Turns the camera off and forgets the last picture. Called when a code is read, on Cancel, on any error and when the page is left. */
+  function closeCam(message) {
+    if (!cam.on) return;
+    cam.on = false; cam.run += 1;
+    clearTimeout(cam.timer); clearTimeout(cam.hint);
+    if (cam.stream) stopTracks(cam.stream);
+    cam.stream = null;
+    $('video').srcObject = null;
+    if (cam.canvas) cam.canvas.width = cam.canvas.height = 0;
+    show('cam', false); document.body.style.overflow = '';
+    scanSay(message);
+  }
+  /* The square staff see, as pixels in this page's memory, given to the library. '' if there is no QR code in it. */
+  function readFrame(decode) {
+    var v = $('video'), side = Math.min(v.videoWidth, v.videoHeight);
+    if (!side) return '';
+    var size = Math.min(side, 800);
+    if (!cam.canvas) cam.canvas = document.createElement('canvas');
+    if (cam.canvas.width !== size) cam.canvas.width = cam.canvas.height = size;
+    var g = cam.canvas.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
+    try { return String(decode({ width: size, height: size, data: g.getImageData(0, 0, size, size).data })).trim(); } catch (e) { return ''; }   // the library throws when it finds no QR code
+  }
+  function look(decode, run) {
+    if (run !== cam.run) return;
+    if (!cam.seen && $('video').videoWidth) { cam.seen = true; camSay(SCAN_MSG.AIM); camHint(SCAN_MSG.HINT, 8000); }   // the first picture
+    var text = readFrame(decode);
+    if (CODE_RE.test(text)) { closeCam(''); startPass(text); return; }
+    if (text) { clearTimeout(cam.hint); camSay(/[#?&]c=/.test(text) ? SCAN_MSG.OLD : SCAN_MSG.OTHER, true); }
+    cam.timer = setTimeout(function () { look(decode, run); }, 100);
+  }
+  function startPass(code) {
+    checking = true; scanButtons(true); scanSay(SCAN_MSG.CHECKING, true);
+    call('startPass', { code: code }).then(function (r) {
+      checking = false; scanButtons(false);
+      if (!r || !r.ok) { scanSay(r && r.rescan ? SCAN_MSG.WRONG : (r && r.error) || SCAN_MSG.OFFLINE); return; }
+      scanSay(''); say('saveMsg', ''); say('cancelMsg', '');
+      show('scan', false);
       adopt(r);
-      if (channel) { try { channel.postMessage({ pass: r.pass, seconds: r.passSeconds }); } catch (e) {} }
       if (me && (data.staff || []).indexOf(me) >= 0) { show('who', false); show('main', true); render(); }   // a rescan: carry on
       else showWho();
-    }).catch(function () {
-      show('loading', false); show('scan', true);
-      $('scan').querySelector('p').textContent = 'No connection. Please check the signal and scan the QR code again. If it keeps failing, write the sale down and enter it later.';
-    });
+    }).catch(function () { checking = false; scanButtons(false); scanSay(SCAN_MSG.OFFLINE); });
+  }
+  function scanButtons(off) { [].forEach.call(document.querySelectorAll('[data-scan]'), function (b) { b.disabled = off; }); }
+  [].forEach.call(document.querySelectorAll('[data-scan]'), function (b) { b.onclick = openCam; });
+  $('camCancel').onclick = function () { closeCam(''); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeCam(''); });
+
+  /* ---------- start ---------- */
+  /* Nothing in the address is ever used. Anything after it (an old "#c=" link) is only taken off, so it can't be bookmarked again. */
+  function cleanAddress() { if (location.hash || location.search) { try { history.replaceState(null, '', location.pathname); } catch (e) {} } }
+  function start() {
+    cleanAddress();
+    loadDraft();
+    show('scan', true);
+    loadReader().catch(function () {});   // early, while there is signal; tried again when the button is tapped
   }
 
   function showWho() {
@@ -279,8 +393,10 @@
   }
   $('changeMe').onclick = function () { me = ''; showWho(); };
 
-  /* Scanning the QR again while this page is open in front: the browser only changes the "#" part, so start again. */
-  window.addEventListener('hashchange', function () { if (/[#&]c=/.test(location.hash || '')) start(); });
+  window.addEventListener('hashchange', cleanAddress);
+  /* Leaving the page turns the camera off. Coming back to a copy the browser kept in memory starts again at the scan screen. */
+  window.addEventListener('pagehide', function () { closeCam(''); });
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) { PASS = ''; $('main').hidden = true; location.reload(); } });
 
   /* ---------- the sale form ---------- */
   function designById(id) { return (data.designs || []).filter(function (d) { return d.id === id; })[0] || null; }
@@ -324,7 +440,7 @@
     if ($('ref').value !== draft.ref) $('ref').value = draft.ref;
     var t = totalCents();
     var tb = $('total'); tb.textContent = 'Total ' + money(t);
-    tb.appendChild(el('small', '', draft.pay === 'Cash' ? 'Take ' + money(t) + ' in cash and keep it for Iconic.' : draft.pay === 'Iconic' ? 'Check the customer has paid ' + money(t) + ' to Iconic.' : 'Normal price-list prices. No discounts at the boutique.'));
+    tb.appendChild(el('small', '', draft.pay === 'Cash' ? 'Take ' + money(t) + ' in cash and keep it for Iconic.' : draft.pay === 'Iconic' ? 'Check the customer has paid ' + money(t) + ' to Iconic.' : 'Normal price-list prices.'));
     // Today
     $('today').textContent = data.today || '';
     $('cashHeld').textContent = money(data.cashHeld);
@@ -424,6 +540,7 @@
     $('timer').textContent = 'Access ends in ' + Math.ceil(left / 60) + ' min';
   }, 15000);
   document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && cam.stream) closeCam(SCAN_MSG.LEFT);
     if (document.visibilityState !== 'visible' || !PASS || busy) return;
     call('loadBoutique', { pass: PASS }).then(function (r) { if (r && r.ok) adopt(r); else if (r && r.rescan) needRescan(); }).catch(function () {});
   });
