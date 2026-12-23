@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Boutique sales · Iconic Luxe Nails</title>
+<!--
+  Feature 09 Part A: the boutique sales page (docs/features/09-boutique-sales.md), with feature 10: the QR code is
+  scanned INSIDE this page (docs/features/10-boutique-in-page-scan.md).
+  Lives at iconicluxenails-rgb.github.io/order/boutique/ (folder "boutique" in the GitHub repo iconicluxenails-rgb/order).
+  Staff tap "Scan the QR"; this page's own camera view reads the boutique code from the printed QR and swaps it with the
+  back end for a ONE-HOUR PASS, kept only in this page's memory: reloading, the history, a bookmark or the home screen
+  all mean scanning again. The back end checks the pass on every action.
+  THE CODE IS NEVER PART OF A WEB ADDRESS, and this page never reads one from the address, not even the right one
+  (a phone's browser history keeps addresses: test 7.7b). It is not stored or shown either.
+  Camera pictures are read on the phone only: never saved, never sent. The QR-reading library (qr 0.7.2, Paul Miller,
+  MIT licence) is our own copy in the folder qr-0.7.2, never loaded from another website.
+  An unsaved entry (designs, quantities, payment way: no personal details, and not the payment reference) is kept on
+  the phone so it survives a rescan or a reload, and is cleared once saved.
+  No discount codes at the boutique (CEO, 20 Dec 2026): there is no code box.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #000000; --card: #0f0f0f; --tint: #1a1a1a; --field: #141414;
+    --line: #242424; --line-2: #3a3a3a;
+    --text: #ffffff; --text-2: #d6d6d6; --muted: #9b9b9b;
+    --pink: #E0218A; --pink-text: #F04FA3; --pink-fill: #C81A7A; --pink-glow: rgba(224, 33, 138, .22);
+    --err: #FF8FBF; --ok: #7FE0B0;
+    --r: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); }
+  body { font: 400 16px/1.5 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 18px 16px 140px; }
+  header { text-align: center; margin-bottom: 18px; }
+  .wordmark { font: 700 20px/1 'Playfair Display', Georgia, serif; letter-spacing: .22em; text-transform: uppercase; }
+  .tag { margin-top: 8px; font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 22px 18px; margin-bottom: 16px; }
+  h1 { font: 400 26px/1.2 'Playfair Display', Georgia, serif; margin-bottom: 8px; }
+  h2 { font: 600 12px/1 'DM Sans', system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; margin: 22px 0 12px; color: var(--muted); }
+  h2:first-child { margin-top: 0; }
+  p { color: var(--text-2); }
+  .designs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .design, .who, .pay { position: relative; border: 1px solid var(--line-2); border-radius: 12px; padding: 16px 14px; min-height: 64px; cursor: pointer; background: var(--field); text-align: left; font: inherit; color: inherit; }
+  .design b, .who b, .pay b { display: block; font-weight: 600; }
+  .design span, .pay span { font-size: 13px; color: var(--muted); }
+  .design[aria-pressed=true], .who[aria-pressed=true], .pay[aria-pressed=true] { border-color: var(--pink); background: linear-gradient(180deg, rgba(224,33,138,.16), rgba(224,33,138,.06)); box-shadow: inset 0 0 0 1px var(--pink); }
+  .whos, .pays { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lines { margin-top: 14px; display: grid; gap: 8px; }
+  .line { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; background: var(--tint); border-radius: 10px; padding: 8px 10px; }
+  .step { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line-2); background: var(--field); color: var(--text); font-size: 22px; cursor: pointer; }
+  .qty { min-width: 28px; text-align: center; font-weight: 600; }
+  label.f { display: block; font-size: 14px; font-weight: 500; margin: 14px 0 6px; }
+  input[type=text], textarea { width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line-2); border-radius: 10px; padding: 12px 14px; outline: none; }
+  input:focus, textarea:focus { border-color: var(--pink); box-shadow: 0 0 0 3px var(--pink-glow); }
+  .total { margin-top: 18px; font-size: 20px; font-weight: 600; }
+  .total small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .btn { font: 600 16px 'DM Sans', system-ui, sans-serif; border-radius: 999px; padding: 16px 22px; cursor: pointer; border: 1px solid var(--line-2); background: transparent; color: var(--text); }
+  .btn.primary { background: var(--pink-fill); border-color: var(--pink); color: #fff; width: 100%; margin-top: 16px; }
+  .btn.small { padding: 8px 14px; font-size: 14px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .msg { margin-top: 14px; font-size: 15px; min-height: 22px; }
+  .msg.err { color: var(--err); }
+  .msg.ok { color: var(--ok); }
+  .banner { position: sticky; top: 0; z-index: 5; background: #2a0b1c; border: 1px solid var(--pink); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .entries { display: grid; gap: 10px; }
+  .entry { background: var(--tint); border-radius: 10px; padding: 12px; font-size: 15px; }
+  .entry .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .entry .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .entry.void { opacity: .6; }
+  .cash { font-size: 22px; font-weight: 600; color: var(--pink-text); }
+  .timer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .banner .btn { padding: 12px 18px; }
+  .cam { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; background: var(--bg); overflow: auto; padding: 18px 16px; text-align: center; }
+  .cam > div { max-width: 480px; margin: 0 auto; }
+  .view { position: relative; width: 100%; max-width: 60vh; margin: 12px auto 0; border: 2px solid var(--pink); border-radius: var(--r); overflow: hidden; background: var(--field); }
+  .view::before { content: ''; display: block; padding-top: 100%; }   /* a square, also on phones without aspect-ratio */
+  .view video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam .btn { width: 100%; margin-top: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="wordmark">Iconic Luxe Nails</div>
+    <div class="tag">Boutique sales</div>
+    <div class="timer" id="timer" hidden></div>
+  </header>
+
+  <div class="banner" id="rescan" hidden>
+    <b>Please scan the QR code at the boutique again.</b>
+    <p>Your access has ended (it lasts one hour). What you typed is kept: scan the QR code, then save.</p>
+    <button class="btn primary" type="button" data-scan>Scan the QR</button>
+    <p class="msg" data-scan-msg role="status"></p>
+  </div>
+
+  <section class="card" id="scan">
+    <h1>Please scan the QR code at the boutique</h1>
+    <p>Tap the button, then point your phone at the printed QR code at the counter.</p>
+    <button class="btn primary" type="button" data-scan>Scan the QR</button>
+    <p class="msg" data-scan-msg role="status"></p>
+  </section>
+
+  <section class="card" id="who" hidden>
+    <h1>Who are you?</h1>
+    <p>Tap your name. It is saved with every entry you make.</p>
+    <div class="whos" id="whos" style="margin-top:14px"></div>
+    <p class="msg" id="noStaff" hidden>No names are on the list yet. Please ask Iconic to add you.</p>
+  </section>
+
+  <div id="main" hidden>
+    <section class="card">
+      <h2>New sale <span id="me"></span> · <button class="btn small" id="changeMe" type="button">Not you?</button></h2>
+      <p id="noDesigns" hidden>No designs are on sale at the boutique right now. Please ask Iconic.</p>
+      <div class="designs" id="designs"></div>
+      <div class="lines" id="lines"></div>
+      <h2>How did the customer pay?</h2>
+      <div class="pays">
+        <button class="pay" type="button" data-pay="Cash" aria-pressed="false"><b>Cash</b><span>Kept for Iconic</span></button>
+        <button class="pay" type="button" data-pay="Iconic" aria-pressed="false"><b>Paid to Iconic</b><span>M-PAiSA or bank transfer</span></button>
+      </div>
+      <div id="digital" hidden>
+        <div class="pays" style="margin-top:10px">
+          <button class="pay" type="button" data-method="M-PAiSA" aria-pressed="false"><b>M-PAiSA</b></button>
+          <button class="pay" type="button" data-method="Bank transfer" aria-pressed="false"><b>Bank transfer</b></button>
+        </div>
+        <label class="f" for="ref">Payment reference</label>
+        <input type="text" id="ref" maxlength="40" autocomplete="off" placeholder="The reference on the customer's payment">
+      </div>
+      <div class="total" id="total"></div>
+      <button class="btn primary" id="save" type="button">Save sale</button>
+      <p class="msg" id="saveMsg" role="status"></p>
+    </section>
+
+    <section class="card">
+      <h2>Cash held for Iconic</h2>
+      <div class="cash" id="cashHeld"></div>
+      <h2>Today, <span id="today"></span></h2>
+      <p id="noEntries">Nothing entered today yet.</p>
+      <div class="entries" id="entries"></div>
+      <p class="msg" id="cancelMsg" role="status"></p>
+    </section>
+  </div>
+</div>
+
+<div class="cam" id="cam" role="dialog" aria-modal="true" aria-labelledby="camTitle" hidden>
+  <div>
+    <h1 id="camTitle">Point your phone at the QR code</h1>
+    <div class="view"><video id="video" muted playsinline></video></div>
+    <p class="msg" id="camMsg" role="status"></p>
+    <button class="btn" id="camCancel" type="button">Cancel</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  /* The boutique back end's address ("Iconic Boutique (public)" web app). Set at switch-over; never the order form's. */
+  var API_URL = 'https://script.google.com/macros/s/AKfycbxTvS15YlTOJ8r3dy8temvLjzftE7gvOLkrivfWlN-LoN0OJfPT8fQ7gTth0mpyYqfR/exec';
+  var DEVICE_STORE = 'iln_device';
+  var DRAFT_STORE = 'iln_boutique_draft';
+  var REF_STORE = 'iln_boutique_ref';   // sessionStorage: the payment reference, kept only until this tab is closed
+
+  var PASS = '';            // the one-hour pass: in memory only
+  var passEnds = 0;
+  var data = null;          // what the back end last sent
+  var me = '';              // who is entering (picked each time the page opens)
+  var draft = { lines: {}, pay: '', method: '', ref: '', sid: '', sidRef: '' };   // sidRef: the reference the save ID was made with
+  var busy = false;
+  var TIMEOUT_MS = 30000;   // a request that takes longer than this is given up (the save button never stays stuck)
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { $(id).hidden = !on; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function money(c) {
+    c = Number(c) || 0;
+    var a = Math.abs(c);
+    return (c < 0 ? '-' : '') + ((data && data.currency) || 'FJ$') + Math.floor(a / 100) + '.' + ('0' + (a % 100)).slice(-2);
+  }
+  function randomId() {
+    var a = new Uint8Array(16);
+    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
+    return [].map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function deviceId() {
+    var id = '';
+    try { id = localStorage.getItem(DEVICE_STORE) || ''; } catch (e) {}
+    if (!/^[A-Za-z0-9-]{16,64}$/.test(id)) { id = randomId(); try { localStorage.setItem(DEVICE_STORE, id); } catch (e) {} }
+    return id;
+  }
+  // The draft kept on the phone: designs, quantities, payment way and the save ID. The payment reference is kept only in
+  // this tab's sessionStorage (gone when the tab is closed), never in localStorage.
+  function saveDraft() {
+    try { localStorage.setItem(DRAFT_STORE, JSON.stringify({ lines: draft.lines, pay: draft.pay, method: draft.method, sid: draft.sid })); } catch (e) {}
+    try { sessionStorage.setItem(REF_STORE, JSON.stringify({ ref: draft.ref, sidRef: draft.sidRef })); } catch (e) {}
+  }
+  // Anything about the sale changed: it is a different sale, so it gets a new save ID when Save is pressed.
+  function changed() { draft.sid = ''; saveDraft(); render(); }
+  function loadDraft() {
+    try {
+      var d = JSON.parse(localStorage.getItem(DRAFT_STORE) || 'null');
+      if (d && typeof d === 'object' && d.lines && typeof d.lines === 'object') {
+        draft = { lines: {}, pay: d.pay === 'Cash' || d.pay === 'Iconic' ? d.pay : '', method: d.method === 'M-PAiSA' || d.method === 'Bank transfer' ? d.method : '',
+          ref: draft.ref || '', sidRef: draft.sidRef || '', sid: /^[a-f0-9]{32}$/.test(d.sid || '') ? d.sid : '' };
+        try {
+          var r = JSON.parse(sessionStorage.getItem(REF_STORE) || 'null');
+          if (r && !draft.ref && typeof r.ref === 'string') { draft.ref = r.ref.slice(0, 40); draft.sidRef = String(r.sidRef || '').slice(0, 40); }
+        } catch (e) {}
+        Object.keys(d.lines).forEach(function (k) { var q = Number(d.lines[k]); if (/^[A-Za-z0-9_-]{1,40}$/.test(k) && q >= 1 && q <= 50) draft.lines[k] = Math.floor(q); });
+      }
+    } catch (e) {}
+  }
+  function clearDraft() {
+    draft = { lines: {}, pay: '', method: '', ref: '', sid: '', sidRef: '' };
+    try { localStorage.removeItem(DRAFT_STORE); } catch (e) {}
+    try { sessionStorage.removeItem(REF_STORE); } catch (e) {}
+  }
+
+  /* ---------- talking to the back end ---------- */
+  function call(action, p) {
+    p.device = deviceId();
+    var ctrl = null, timer = null;
+    try { ctrl = new AbortController(); } catch (e) {}
+    var req = fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: action, args: [p] }), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error('Network error'); return r.json(); });
+    var late = new Promise(function (_, reject) { timer = setTimeout(function () { if (ctrl) ctrl.abort(); reject(new Error('Timed out')); }, TIMEOUT_MS); });
+    return Promise.race([req, late]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function needRescan() {
+    PASS = ''; passEnds = 0;
+    scanSay('');
+    show('rescan', true);
+    $('timer').hidden = true;
+  }
+  function adopt(r) {
+    if (r.pass) PASS = r.pass;
+    if (r.passSeconds) passEnds = Date.now() + r.passSeconds * 1000;
+    data = r;
+    show('rescan', false);
+    render();
+  }
+
+  /* ---------- scanning the QR code inside the page (feature 10) ---------- */
+  var CODE_RE = /^[A-Za-z0-9]{24,128}$/;   // the shape of a boutique code (the back end's CODE_RE)
+  var LATER = ' Until it works, write the sale down and enter it later.';
+  var SCAN_MSG = {
+    ALLOW: 'If your phone asks, allow the camera.',
+    LOADING: 'Getting the scanner ready…',
+    AIM: 'Hold the phone steady, with the whole QR code in the square.',
+    HINT: 'Still looking. Move a little closer or further away, avoid shine on the paper, and try more light.',
+    NOTHING: 'No picture? Tap Cancel and try again. If it still fails, open this page in Safari or Chrome.',
+    OLD: 'That is an old boutique QR code, and it no longer works. Scan the new one at the counter.',
+    OTHER: 'That is not the boutique QR code. Scan the Iconic one at the counter.',
+    WRONG: 'That QR code is not the current boutique code. Scan the one at the counter. If that is the one you scanned, please ask Iconic.',
+    CHECKING: 'QR code read. Checking…',
+    LEFT: 'The camera was turned off because you left the page. Tap Scan the QR to try again.',
+    LOST: 'The camera stopped. Tap Scan the QR to try again.',
+    BLOCKED: 'The camera is blocked for this page. iPhone: Settings > Apps > Safari (or Chrome) > Camera > Allow. Android: tap the icon beside the web address > Permissions > Camera > Allow. Then close this page, open it again and tap Scan the QR.' + LATER,
+    IN_USE: 'The camera could not start. Close any other app that is using it, then tap Scan the QR again.' + LATER,
+    NONE: 'No camera was found on this device. Please use a phone.' + LATER,
+    OPEN_IN: 'The camera does not work here. Open this page in Safari or Chrome instead (not inside Viber, Facebook or another app).' + LATER,
+    READER: 'The scanner could not load. Check the signal and tap Scan the QR again. If that does not help, close this page and open it again. If it keeps failing, update the phone or its browser.' + LATER,
+    OFFLINE: 'No connection. Please check the signal and scan the QR code again. If it keeps failing, write the sale down and enter it later.',
+  };
+  var cam = { on: false, run: 0, stream: null, timer: null, hint: null, canvas: null, seen: false };   // run changes whenever the camera closes, so late answers are ignored
+  var checking = false;     // a scanned code is being checked by the back end
+  var reader = null;
+  var READER_MS = 15000;    // how long to wait for the QR-reading library once the camera is on
+
+  /* Another app's built-in browser (Facebook, Viber and so on), where the camera often doesn't work. */
+  function insideApp() { return /FBAN|FBAV|FB_IAB|Instagram|Viber|Line\/|; wv\)/i.test(navigator.userAgent || ''); }
+  function scanSay(text, ok) {
+    [].forEach.call(document.querySelectorAll('[data-scan-msg]'), function (m) { m.textContent = text || ''; m.className = 'msg' + (text ? (ok ? ' ok' : ' err') : ''); });
+  }
+  function camSay(text, bad) { $('camMsg').textContent = text; $('camMsg').className = 'msg' + (bad ? ' err' : ''); }
+  function camHint(text, ms) { clearTimeout(cam.hint); cam.hint = setTimeout(function () { camSay(text); }, ms); }
+  function loadReader() {
+    if (!reader) reader = import('./qr-0.7.2/decode.js').then(function (m) { return m.decodeQR; }, function () { reader = null; throw new Error('Reader'); });
+    return reader;
+  }
+  /* The library, or the same 'Reader' error if it takes too long (weak signal). A later tap uses it if it has arrived since. */
+  function readerInTime() {
+    return new Promise(function (ok, no) {
+      var late = setTimeout(function () { no(new Error('Reader')); }, READER_MS);
+      loadReader().then(function (decode) { clearTimeout(late); ok(decode); }, function (e) { clearTimeout(late); no(e); });
+    });
+  }
+  function stopTracks(stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+
+  function openCam() {
+    if (cam.on || checking) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { scanSay(SCAN_MSG.OPEN_IN); return; }
+    var run = ++cam.run;
+    cam.on = true; cam.seen = false;
+    scanSay('');
+    show('cam', true); document.body.style.overflow = 'hidden'; $('camCancel').focus();
+    camSay(SCAN_MSG.ALLOW); camHint(SCAN_MSG.NOTHING, 12000);
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }).then(function (stream) {
+      if (run !== cam.run) { stopTracks(stream); return; }   // cancelled while the phone was asking
+      cam.stream = stream;
+      if (document.visibilityState === 'hidden') { closeCam(SCAN_MSG.LEFT); return; }
+      stream.getVideoTracks()[0].onended = function () { if (run === cam.run) closeCam(SCAN_MSG.LOST); };
+      var v = $('video');
+      v.srcObject = stream;
+      var playing = v.play();
+      if (playing) playing.catch(function () {});   // no picture: the hint says what to do
+      clearTimeout(cam.hint); camSay(SCAN_MSG.LOADING);
+      return readerInTime().then(function (decode) { if (run === cam.run) { camHint(SCAN_MSG.NOTHING, 12000); look(decode, run); } });
+    }).catch(function (e) {
+      if (run !== cam.run) return;
+      var n = (e && e.name) || '';
+      closeCam(e && e.message === 'Reader' ? SCAN_MSG.READER : insideApp() ? SCAN_MSG.OPEN_IN : n === 'NotAllowedError' || n === 'SecurityError' ? SCAN_MSG.BLOCKED
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? SCAN_MSG.NONE : SCAN_MSG.IN_USE);
+    });
+  }
+  /* Turns the camera off and forgets the last picture. Called when a code is read, on Cancel, on any error and when the page is left. */
+  function closeCam(message) {
+    if (!cam.on) return;
+    cam.on = false; cam.run += 1;
+    clearTimeout(cam.timer); clearTimeout(cam.hint);
+    if (cam.stream) stopTracks(cam.stream);
+    cam.stream = null;
+    $('video').srcObject = null;
+    if (cam.canvas) cam.canvas.width = cam.canvas.height = 0;
+    show('cam', false); document.body.style.overflow = '';
+    scanSay(message);
+  }
+  /* The square staff see, as pixels in this page's memory, given to the library. '' if there is no QR code in it. */
+  function readFrame(decode) {
+    var v = $('video'), side = Math.min(v.videoWidth, v.videoHeight);
+    if (!side) return '';
+    var size = Math.min(side, 800);
+    if (!cam.canvas) cam.canvas = document.createElement('canvas');
+    if (cam.canvas.width !== size) cam.canvas.width = cam.canvas.height = size;
+    var g = cam.canvas.getContext('2d', { willReadFrequently: true });
+    g.drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, size, size);
+    try { return String(decode({ width: size, height: size, data: g.getImageData(0, 0, size, size).data })).trim(); } catch (e) { return ''; }   // the library throws when it finds no QR code
+  }
+  function look(decode, run) {
+    if (run !== cam.run) return;
+    if (!cam.seen && $('video').videoWidth) { cam.seen = true; camSay(SCAN_MSG.AIM); camHint(SCAN_MSG.HINT, 8000); }   // the first picture
+    var text = readFrame(decode);
+    if (CODE_RE.test(text)) { closeCam(''); startPass(text); return; }
+    if (text) { clearTimeout(cam.hint); camSay(/[#?&]c=/.test(text) ? SCAN_MSG.OLD : SCAN_MSG.OTHER, true); }
+    cam.timer = setTimeout(function () { look(decode, run); }, 100);
+  }
+  function startPass(code) {
+    checking = true; scanButtons(true); scanSay(SCAN_MSG.CHECKING, true);
+    call('startPass', { code: code }).then(function (r) {
+      checking = false; scanButtons(false);
+      if (!r || !r.ok) { scanSay(r && r.rescan ? SCAN_MSG.WRONG : (r && r.error) || SCAN_MSG.OFFLINE); return; }
+      scanSay(''); say('saveMsg', ''); say('cancelMsg', '');
+      show('scan', false);
+      adopt(r);
+      if (me && (data.staff || []).indexOf(me) >= 0) { show('who', false); show('main', true); render(); }   // a rescan: carry on
+      else showWho();
+    }).catch(function () { checking = false; scanButtons(false); scanSay(SCAN_MSG.OFFLINE); });
+  }
+  function scanButtons(off) { [].forEach.call(document.querySelectorAll('[data-scan]'), function (b) { b.disabled = off; }); }
+  [].forEach.call(document.querySelectorAll('[data-scan]'), function (b) { b.onclick = openCam; });
+  $('camCancel').onclick = function () { closeCam(''); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeCam(''); });
+
+  /* ---------- start ---------- */
+  /* Nothing in the address is ever used. Anything after it (an old "#c=" link) is only taken off, so it can't be bookmarked again. */
+  function cleanAddress() { if (location.hash || location.search) { try { history.replaceState(null, '', location.pathname); } catch (e) {} } }
+  function start() {
+    cleanAddress();
+    loadDraft();
+    show('scan', true);
+    loadReader().catch(function () {});   // early, while there is signal; tried again when the button is tapped
+  }
+
+  function showWho() {
+    var box = $('whos');
+    box.textContent = '';
+    (data.staff || []).forEach(function (name) {
+      var b = el('button', 'who'); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+      b.appendChild(el('b', '', name));
+      b.onclick = function () { if (me !== name) draft.sid = ''; me = name; show('who', false); show('main', true); render(); };
+      box.appendChild(b);
+    });
+    show('noStaff', !(data.staff || []).length);
+    show('main', false); show('who', true);
+  }
+  $('changeMe').onclick = function () { me = ''; showWho(); };
+
+  window.addEventListener('hashchange', cleanAddress);
+  /* Leaving the page turns the camera off. Coming back to a copy the browser kept in memory starts again at the scan screen. */
+  window.addEventListener('pagehide', function () { closeCam(''); });
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) { PASS = ''; $('main').hidden = true; location.reload(); } });
+
+  /* ---------- the sale form ---------- */
+  function designById(id) { return (data.designs || []).filter(function (d) { return d.id === id; })[0] || null; }
+  function totalCents() {
+    var t = 0;
+    Object.keys(draft.lines).forEach(function (id) { var d = designById(id); if (d) t += d.cents * draft.lines[id]; });
+    return t;
+  }
+  function render() {
+    if (!data) return;
+    $('me').textContent = me ? '· ' + me : '';
+    // Designs (tap to add one)
+    var box = $('designs');
+    box.textContent = '';
+    (data.designs || []).forEach(function (d) {
+      var b = el('button', 'design'); b.type = 'button';
+      b.setAttribute('aria-pressed', draft.lines[d.id] ? 'true' : 'false');
+      b.appendChild(el('b', '', d.name));
+      b.appendChild(el('span', '', money(d.cents) + ' · ' + (d.left > 0 ? d.left + ' left' : 'check stock')));
+      b.onclick = function () { draft.lines[d.id] = Math.min(50, (draft.lines[d.id] || 0) + 1); changed(); };
+      box.appendChild(b);
+    });
+    show('noDesigns', !(data.designs || []).length);
+    // Chosen lines
+    var lines = $('lines');
+    lines.textContent = '';
+    Object.keys(draft.lines).forEach(function (id) {
+      var d = designById(id);
+      var row = el('div', 'line');
+      row.appendChild(el('span', '', d ? d.name + ' · ' + money(d.cents) : 'A design that is no longer on sale'));
+      var minus = el('button', 'step', '−'); minus.type = 'button'; minus.setAttribute('aria-label', 'One less');
+      minus.onclick = function () { draft.lines[id] -= 1; if (draft.lines[id] < 1) delete draft.lines[id]; changed(); };
+      var plus = el('button', 'step', '+'); plus.type = 'button'; plus.setAttribute('aria-label', 'One more');
+      plus.onclick = function () { draft.lines[id] = Math.min(50, draft.lines[id] + 1); changed(); };
+      row.appendChild(minus); row.appendChild(el('span', 'qty', String(draft.lines[id]))); row.appendChild(plus);
+      lines.appendChild(row);
+    });
+    [].forEach.call(document.querySelectorAll('[data-pay]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-pay') === draft.pay ? 'true' : 'false'); });
+    [].forEach.call(document.querySelectorAll('[data-method]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-method') === draft.method ? 'true' : 'false'); });
+    show('digital', draft.pay === 'Iconic');
+    if ($('ref').value !== draft.ref) $('ref').value = draft.ref;
+    var t = totalCents();
+    var tb = $('total'); tb.textContent = 'Total ' + money(t);
+    tb.appendChild(el('small', '', draft.pay === 'Cash' ? 'Take ' + money(t) + ' in cash and keep it for Iconic.' : draft.pay === 'Iconic' ? 'Check the customer has paid ' + money(t) + ' to Iconic.' : 'Normal price-list prices.'));
+    // Today
+    $('today').textContent = data.today || '';
+    $('cashHeld').textContent = money(data.cashHeld);
+    var list = $('entries');
+    list.textContent = '';
+    (data.entries || []).forEach(function (x) {
+      var row = el('div', 'entry' + (x.status === 'Cancelled' ? ' void' : ''));
+      var top = el('div', 'top');
+      top.appendChild(el('span', '', x.receiptNo + ' · ' + money(x.cents)));
+      top.appendChild(el('span', '', x.status));
+      row.appendChild(top);
+      row.appendChild(el('div', 'sub', x.what + ' · ' + x.payment + ' · by ' + x.by));
+      if (x.canCancel) {
+        var c = el('button', 'btn small', 'Cancel entry'); c.type = 'button'; c.style.marginTop = '8px';
+        c.onclick = function () { cancel(x); };
+        row.appendChild(c);
+      }
+      list.appendChild(row);
+    });
+    show('noEntries', !(data.entries || []).length);
+  }
+  [].forEach.call(document.querySelectorAll('[data-pay]'), function (b) {
+    b.onclick = function () { draft.pay = b.getAttribute('data-pay'); changed(); };
+  });
+  [].forEach.call(document.querySelectorAll('[data-method]'), function (b) {
+    b.onclick = function () { draft.method = b.getAttribute('data-method'); changed(); };
+  });
+  // A new save ID only when the reference really differs from the one the current ID was made with (retyping the same
+  // reference after a reload keeps the ID, so a retry can't make a second sale).
+  $('ref').oninput = function () { draft.ref = $('ref').value.slice(0, 40); if (draft.sid && draft.ref.trim() !== draft.sidRef) draft.sid = ''; saveDraft(); };
+
+  function say(id, text, ok) { var m = $(id); m.textContent = text || ''; m.className = 'msg' + (text ? (ok ? ' ok' : ' err') : ''); }
+
+  $('save').onclick = function () {
+    if (busy) return;
+    if (!PASS) { needRescan(); return; }
+    var ids = Object.keys(draft.lines);
+    if (!me) return showWho();
+    if (!ids.length) return say('saveMsg', 'Please tap at least one design.');
+    if (!draft.pay) return say('saveMsg', 'Please choose how the customer paid.');
+    if (draft.pay === 'Iconic' && !draft.method) return say('saveMsg', 'Please choose M-PAiSA or bank transfer.');
+    if (draft.pay === 'Iconic' && draft.ref.trim().length < 3) return say('saveMsg', 'Please type the payment reference.');
+    var total = totalCents();
+    if (!window.confirm('Save this sale for ' + money(total) + (draft.pay === 'Cash' ? ', paid in cash?' : ', paid to Iconic by ' + draft.method + '?'))) return;
+    if (!draft.sid) { draft.sid = randomId(); draft.sidRef = draft.pay === 'Cash' ? '' : draft.ref.trim(); saveDraft(); }   // the same ID on every retry of THIS sale, so a retry never makes two sales
+    busy = true; $('save').disabled = true; say('saveMsg', 'Saving…', true);
+    var sale = {
+      submissionId: draft.sid, staff: me, payment: draft.pay === 'Cash' ? 'Cash' : draft.method, reference: draft.pay === 'Cash' ? '' : draft.ref.trim(),
+      lines: ids.map(function (id) { var d = designById(id); return { id: id, qty: draft.lines[id], cents: d ? d.cents : -1 }; }), totalCents: total,
+    };
+    call('saveSale', { pass: PASS, sale: sale }).then(function (r) {
+      busy = false; $('save').disabled = false;
+      if (r && r.ok) {
+        clearDraft(); adopt(r);
+        say('saveMsg', 'Saved: receipt ' + r.receiptNo + ', ' + money(r.totalCents) + (r.cash ? ' in cash.' : ', paid to Iconic.'), true);
+        return;
+      }
+      if (r && r.rescan) { needRescan(); say('saveMsg', 'Not saved yet: please scan the QR code again, then press Save.'); return; }
+      if (r && r.changed) { adopt(r); }
+      if (r && r.reused) { draft.sid = ''; saveDraft(); }
+      say('saveMsg', (r && r.error) || 'Not saved: try again.');
+    }).catch(function (e) {
+      busy = false; $('save').disabled = false;
+      if (e && e.message === 'Timed out') {
+        // The back end may still have saved it: the same save ID is kept, so pressing Save again can't make a second sale.
+        say('saveMsg', "May have been saved: check Today's list before saving again.");
+        call('loadBoutique', { pass: PASS }).then(function (r) { if (r && r.ok) adopt(r); }).catch(function () {});
+        return;
+      }
+      say('saveMsg', 'Not saved: no connection. Try again. If it keeps failing, write the sale down and enter it later.');
+    });
+  };
+
+  function cancel(x) {
+    if (busy) return;
+    if (!PASS) { needRescan(); return; }
+    if (!me) return showWho();
+    var reason = window.prompt('Cancel ' + x.receiptNo + ' (' + money(x.cents) + ')? Please give the reason:');
+    if (reason === null) return;
+    reason = reason.trim();
+    if (reason.length < 3) { say('cancelMsg', 'Not cancelled: please give a short reason.'); return; }
+    busy = true; say('cancelMsg', 'Cancelling…', true);
+    call('cancelEntry', { pass: PASS, saleId: x.saleId, reason: reason, staff: me }).then(function (r) {
+      busy = false;
+      if (r && r.ok) { adopt(r); say('cancelMsg', 'Cancelled: ' + r.receiptNo + '.', true); return; }
+      if (r && r.rescan) { needRescan(); say('cancelMsg', 'Please scan the QR code again, then cancel.'); return; }
+      say('cancelMsg', (r && r.error) || 'Not cancelled: try again.');
+    }).catch(function () { busy = false; say('cancelMsg', 'Not cancelled: no connection. Try again.'); });
+  }
+
+  /* The countdown, and a fresh look at today's list when the page comes back to the front. */
+  setInterval(function () {
+    if (!PASS) return;
+    var left = Math.floor((passEnds - Date.now()) / 1000);
+    if (left <= 0) { needRescan(); return; }
+    $('timer').hidden = false;
+    $('timer').textContent = 'Access ends in ' + Math.ceil(left / 60) + ' min';
+  }, 15000);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && cam.stream) closeCam(SCAN_MSG.LEFT);
+    if (document.visibilityState !== 'visible' || !PASS || busy) return;
+    call('loadBoutique', { pass: PASS }).then(function (r) { if (r && r.ok) adopt(r); else if (r && r.rescan) needRescan(); }).catch(function () {});
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>
