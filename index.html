@@ -63,6 +63,7 @@
   .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
   .choice { position: relative; border: 1px solid var(--line-2); border-radius: 12px; padding: 16px 14px; cursor: pointer; background: var(--field); transition: all .2s; text-align: left; font: inherit; color: inherit; }
   .choice b { display: block; font-weight: 600; margin-bottom: 3px; }
+  .choice[data-size=kit] b { padding-right: 20px; }   /* its long title stays clear of the tick on a narrow phone */
   .choice span { font-size: 13px; color: var(--muted); }
   .choice:hover { border-color: #5a5a5a; }
   .choice[aria-pressed=true] { border-color: var(--pink); background: linear-gradient(180deg, rgba(224,33,138,.16), rgba(224,33,138,.06)); box-shadow: inset 0 0 0 1px var(--pink); }
@@ -268,11 +269,12 @@
     <!-- kit -->
     <div id="kitPanel" class="panel" hidden>
       <div data-video="kit"></div>
-      <label class="f" for="kitCode">Code on your sizing kit <small>(e.g. A1)</small></label>
+      <label class="f" for="kitCode">Code on the sizing kit <small>(e.g. UCA0)</small></label>
       <input type="text" id="kitCode" autocapitalize="characters" autocomplete="off">
+      <p class="tiny" style="margin-top:6px">Been sized by us? Use the code and sizes we gave you.</p>
       <div id="kitMsg"></div>
       <div id="kitSizes" hidden>
-        <p class="tiny" style="margin-top:14px">Choose the kit size that fit each nail best. If you were between two, pick the bigger one.</p>
+        <p class="tiny" style="margin-top:14px">Choose the size that fit each nail best. Between two? Pick the bigger one. If we sized you, use the sizes we gave you.</p>
         <div class="hands" id="kitHands"></div>
       </div>
     </div>
@@ -315,7 +317,7 @@
       <h2>Length</h2>
       <div class="chips" id="lengthChips"></div>
     </div>
-    <p class="auto" id="autoNote" hidden>✦ Picked from your sizing kit. Tap another to change it.</p>
+    <p class="auto" id="autoNote" hidden>✦ Picked from the sizing kit. Tap another to change it.</p>
     <h2>The details</h2>
     <label class="f" for="comments">Tell us about the look <small>(colours, finish, occasion, anything)</small></label>
     <textarea id="comments" maxlength="2000" placeholder="Soft nude base with gold foil accents, for my sister's wedding…"></textarea>
@@ -394,6 +396,17 @@
   var NEED = { 'WhatsApp': 'phone', 'Viber': 'phone', 'Instagram': 'instagram', 'Phone call': 'phone', 'Email': 'email' };
 
   function normKit(v) { var s = String(v || '').trim().toUpperCase(); return /^\d+$/.test(s) ? String(Number(s)) : s; }
+  /* The same rules as looseKit_ and findKit_ on the server: exactly as written first, then with a space, dash or O for 0 forgiven when only one kit fits. */
+  function looseKit(v) { return normKit(normKit(v).replace(/[\s\-\u2010-\u2015]/g, '').replace(/O/g, '0')); }
+  function findKit(v) { var code = normKit(v); return code ? CATALOG.kits[code] || CATALOG.kits[(CATALOG.kitKeys || {})[looseKit(code)]] || null : null; }
+  function twoKits(v) { return !findKit(v) && (CATALOG.kitKeys || {})[looseKit(v)] === ''; }
+  /* Names the kit, so a code with its end left off is noticed. An old kit code isn't the ProductID, so then the line asks about that code, as our list has it. A plain number keeps its leading zeros (08), which our list drops. */
+  function kitLine(v, kit) {
+    var id = String(kit.productId || ''), typed = String(v).trim().toUpperCase(), byId = !id || looseKit(id) === looseKit(typed), code = byId && id ? id : typed;
+    if (!byId) code = Object.keys(CATALOG.kits).filter(function (k) { return CATALOG.kits[k].productId === id && looseKit(k) === looseKit(typed); })[0] || typed;
+    if (!byId && /^\d+$/.test(code)) code = typed.replace(/[\s\-\u2010-\u2015]/g, '').replace(/O/g, '0');
+    return '✓ ' + code + ' · ' + kit.label + ' kit' + (byId ? '' : ' (we call it ' + id + ')') + '. Is ' + code + ' the code on your kit, or the one we gave you?';
+  }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
   function press(sel, el) { [].forEach.call(document.querySelectorAll(sel), function (b) { b.setAttribute('aria-pressed', String(b === el)); }); }
   function showErr(msg, contact) {
@@ -501,7 +514,7 @@
   /* ---------- step 2 ---------- */
   function buildSizeChoices() {
     var opts = [
-      ['kit', 'I have a sizing kit', 'Enter your kit code'],
+      ['kit', "I have a sizing kit, or I've been sized", "Enter the kit's code and your sizes"],
       ['measured', 'Tape & ruler', 'Measure at home in mm'],
       ['requestkit', 'I need a sizing kit', "$5 · we'll arrange one for you"],
     ];
@@ -628,17 +641,17 @@
   }
 
   function renderKit() {
-    var kit = CATALOG.kits[normKit($('kitCode').value)];
+    var kit = findKit($('kitCode').value);
     var raw = $('kitCode').value.trim();
     $('kitMsg').className = ''; $('kitMsg').textContent = '';
     state.kit = null;
     if (!raw || !kit) {
       $('kitSizes').hidden = true;
-      if (raw && !kit && raw.length >= 2) { $('kitMsg').className = 'kitbad'; $('kitMsg').textContent = "We don't recognise that code yet. Check the label on your kit."; }
+      if (raw && !kit && (raw.length >= 2 || twoKits(raw))) { $('kitMsg').className = 'kitbad'; $('kitMsg').textContent = twoKits(raw) ? 'That code fits two of our kits. Type it exactly as written, with any dash, or message us.' : "We don't recognise that code yet. Check the code on your kit, or the one we gave you."; }
       clearAutoStyle();
       return;
     }
-    $('kitMsg').className = 'kitok'; $('kitMsg').textContent = '✓ ' + kit.label + ' kit';
+    $('kitMsg').className = 'kitok'; $('kitMsg').textContent = kitLine(raw, kit);
     var opts = '<option value="">Size</option>' + kit.sizes.map(function (s) { return '<option>' + esc(s.size) + '</option>'; }).join('');
     var prev = {};
     KEYS.forEach(function (k) { var el = $('kit' + k); if (el) prev[k] = el.value; });
@@ -810,7 +823,7 @@
     if (n === 2) {
       if (!state.sizeMethod) return showErr('Choose how you’d like to give your sizes.'), false;
       if (state.sizeMethod === 'kit') {
-        if (!CATALOG.kits[normKit($('kitCode').value)]) return showErr('Enter the code from your sizing kit.'), false;
+        if (!findKit($('kitCode').value)) return showErr('Enter the code of the sizing kit.'), false;
         var missing = KEYS.filter(function (k) { return !$('kit' + k).value; });
         KEYS.forEach(function (k) { mark('kit' + k, !$('kit' + k).value); });
         if (missing.length) return showErr('Choose a size for every nail.'), false;
