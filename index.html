@@ -399,6 +399,8 @@
   /* The same rules as looseKit_ and findKit_ on the server: exactly as written first, then with a space, dash or O for 0 forgiven when only one kit fits. */
   function looseKit(v) { return normKit(normKit(v).replace(/[\s\-\u2010-\u2015]/g, '').replace(/O/g, '0')); }
   function findKit(v) { var code = normKit(v); return code ? CATALOG.kits[code] || CATALOG.kits[(CATALOG.kitKeys || {})[looseKit(code)]] || null : null; }
+  /* The kit in one text, as this page shows it. The same rule as kitSeen_ on the server, which refuses the sizes if the list has changed since. */
+  function kitSeen(kit) { return [kit.productId, kit.label].concat(kit.sizes.map(function (s) { return s.size + ' ' + s.width; })).join('|'); }
   function twoKits(v) { return !findKit(v) && (CATALOG.kitKeys || {})[looseKit(v)] === ''; }
   /* Names the kit, so a code with its end left off is noticed. An old kit code isn't the ProductID, so then the line asks about that code, as our list has it. A plain number keeps its leading zeros (08), which our list drops. */
   function kitLine(v, kit) {
@@ -647,7 +649,7 @@
     state.kit = null;
     if (!raw || !kit) {
       $('kitSizes').hidden = true;
-      if (raw && !kit && (raw.length >= 2 || twoKits(raw))) { $('kitMsg').className = 'kitbad'; $('kitMsg').textContent = twoKits(raw) ? 'That code fits two of our kits. Type it exactly as written, with any dash, or message us.' : "We don't recognise that code yet. Check the code on your kit, or the one we gave you."; }
+      if (raw && !kit && (raw.length >= 2 || twoKits(raw))) { $('kitMsg').className = 'kitbad'; $('kitMsg').textContent = twoKits(raw) ? 'That code fits two of our kits. Type it exactly as written, with any dash, or message us.' : "We don't recognise that code. Kits go by the code we gave them, like UCA0. Check it, or message us if your kit has another one."; }
       clearAutoStyle();
       return;
     }
@@ -823,7 +825,8 @@
     if (n === 2) {
       if (!state.sizeMethod) return showErr('Choose how you’d like to give your sizes.'), false;
       if (state.sizeMethod === 'kit') {
-        if (!findKit($('kitCode').value)) return showErr('Enter the code of the sizing kit.'), false;
+        if (!$('kitCode').value.trim()) return showErr('Enter the code of the sizing kit.'), false;
+        if (!findKit($('kitCode').value)) return showErr("We can't use that kit code. Check it, or message us and we'll help.", true), false;
         var missing = KEYS.filter(function (k) { return !$('kit' + k).value; });
         KEYS.forEach(function (k) { mark('kit' + k, !$('kit' + k).value); });
         if (missing.length) return showErr('Choose a size for every nail.'), false;
@@ -949,6 +952,7 @@
     if (state.sizeMethod === 'kit') {
       p.sizing.kitCode = $('kitCode').value; p.sizing.sizes = {};
       KEYS.forEach(function (k) { p.sizing.sizes[k] = $('kit' + k).value; });
+      p.sizing.seen = kitSeen(state.kit);
     }
     if (state.sizeMethod === 'measured') {
       p.sizing.widths = {};
@@ -981,7 +985,7 @@
     state.submissionId = state.submissionId || randomId();   // the same ID if they press Send again after a failure
     p.submissionId = state.submissionId;
     run('submitRequest', p).then(function (r) {
-      if (!r || !r.ok) { var e = new Error((r && r.error) || 'Something went wrong.'); e.contact = !!(r && r.contact); throw e; }
+      if (!r || !r.ok) { var e = new Error((r && r.error) || 'Something went wrong.'); e.contact = !!(r && r.contact); e.kitsChanged = !!(r && r.kitsChanged); throw e; }
       res = r;
       var chain = Promise.resolve();
       state.photos.forEach(function (p, i) {
@@ -1013,10 +1017,26 @@
     }).catch(function (e) {
       $('sending').hidden = true; $('nav').hidden = false; $('progressWrap').hidden = false;
       $('next').disabled = false; $('back').disabled = false;
+      if (e && e.kitsChanged) return newKits(e.message);
       go(5);
       var offline = !e || !e.message || e.message === 'Failed to fetch' || e.message === 'Network error' || e.name === 'TypeError' || e.name === 'SyntaxError';
       showErr(offline ? "We couldn't reach our system. Check your internet connection and press Send again. Your details are still here." : e.message, offline || e.contact);
     });
+  }
+
+  /* Our kits changed while this page was open. Fetch the new list, keep everything else they filled in, and ask for the kit again. */
+  function newKits(msg) {
+    go(5);
+    fetch(API_URL + '?api=config').then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok) throw new Error('bad');
+      CATALOG = d.catalog;
+      $('kitCode').value = ''; $('kitHands').innerHTML = ''; renderKit();
+      var shape = state.style, len = state.length;   // their own choice; one that only came from the kit is empty by now
+      setupStep3(); selectStyle(shape, len);
+      if (shape === 'Not sure') state.length = 'Not sure';
+      go(2);
+      showErr('Our sizing kits have just changed. Type the code of your kit and choose your sizes again. Everything else you filled in is still here.');
+    }).catch(function () { showErr(msg, true); });
   }
 
   function clearErr(e) {
