@@ -23,6 +23,7 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: var(--bg); color: var(--text); }
+  body { overflow-anchor: none; }   /* a message that appears under a box never scrolls the page away under the tap that left the box */
   body { font: 400 16px/1.5 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   .wrap { max-width: 640px; margin: 0 auto; padding: 22px 16px 120px; }
 
@@ -640,6 +641,18 @@
       FINGERS.forEach(function (f) { $('mmRight' + f).value = $('mmLeft' + f).value; });
     });
     $('kitCode').addEventListener('input', renderKit);
+    /* A code that fits nothing is only refused once the client has finished: on leaving the box, or Enter. Not while the box still has the
+       focus: a browser says "blur" too when they look at another app, and "change" when it fills the box in itself. */
+    ['blur', 'change'].forEach(function (e) { $('kitCode').addEventListener(e, function () { if (document.activeElement !== $('kitCode')) refuseKit(); }); });
+    $('kitCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') refuseKit(); });
+  }
+
+  /* Only writes the message. It must leave the size boxes alone: the tap that left the code box may be on one of them. */
+  function refuseKit() {
+    var raw = $('kitCode').value.trim();
+    if (!raw || findKit(raw)) return;
+    $('kitMsg').className = 'kitbad';
+    $('kitMsg').textContent = twoKits(raw) ? 'That code fits two of our kits. Type it exactly as written, with any dash, or message us.' : "We don't recognise that code. Kits go by the code we gave them, like UCA0. Check it, or message us if your kit has another one.";
   }
 
   function renderKit() {
@@ -649,7 +662,6 @@
     state.kit = null;
     if (!raw || !kit) {
       $('kitSizes').hidden = true;
-      if (raw && !kit && (raw.length >= 2 || twoKits(raw))) { $('kitMsg').className = 'kitbad'; $('kitMsg').textContent = twoKits(raw) ? 'That code fits two of our kits. Type it exactly as written, with any dash, or message us.' : "We don't recognise that code. Kits go by the code we gave them, like UCA0. Check it, or message us if your kit has another one."; }
       clearAutoStyle();
       return;
     }
@@ -826,7 +838,7 @@
       if (!state.sizeMethod) return showErr('Choose how you’d like to give your sizes.'), false;
       if (state.sizeMethod === 'kit') {
         if (!$('kitCode').value.trim()) return showErr('Enter the code of the sizing kit.'), false;
-        if (!findKit($('kitCode').value)) return showErr("We can't use that kit code. Check it, or message us and we'll help.", true), false;
+        if (!findKit($('kitCode').value)) return refuseKit(), showErr("We can't use that kit code. Check it, or message us and we'll help.", true), false;
         var missing = KEYS.filter(function (k) { return !$('kit' + k).value; });
         KEYS.forEach(function (k) { mark('kit' + k, !$('kit' + k).value); });
         if (missing.length) return showErr('Choose a size for every nail.'), false;
